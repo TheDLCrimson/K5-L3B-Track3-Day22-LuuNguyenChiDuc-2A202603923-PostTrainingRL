@@ -153,6 +153,7 @@ It does not cover another training seed (each profile was trained once, seed 22)
 The two runs differ in training data, clipping (upper bound 0.28 against 0.2), loss aggregation, truncation masking, length penalty and Dynamic Sampling.
 DAPO also generated 2136 training completions against 960 for GRPO (`results/own/*_rollouts.jsonl`).
 The 4.1-point lead comes from all these changes together, and these two runs cannot show which one caused it.
+Section 6 (S2) tests one of the changes alone, on dev only.
 
 ## 5 · Reward hacking
 
@@ -182,11 +183,54 @@ All 5 use it in a working line and none on the answer line, so the exploit chang
 
 ## 6 · Bonus (S1-S4)
 
-Run the code for S3 and S4 with `python -m pytest submission/stretch/json_verifier.py submission/stretch/dr_grpo.py`.
+Run the tests for S3 and S4 with `python -m pytest submission/stretch/json_verifier.py submission/stretch/dr_grpo.py`.
 
-### S1 and S2
+### S1 · Training on the weak verifier
 
-TBA: the two training runs are still running on the GPU.
+Sources: `results/extra-weak/`, `results/own/grpo_*` and `results/dev.json`.
+The new run uses the same seed (22), data (`train_grpo`) and GRPO settings.
+The reward is different in two ways: it uses the weak check, and it has no 0.1 format bonus.
+Both models are scored on dev with the strict C1 verifier.
+
+| Measure | GRPO, C1 reward | GRPO, weak reward |
+| --- | --- | --- |
+| Training answers that pass the weak check and fail C1, of 960 | 10 | 5 |
+| Zero-std share, last 10 steps | 65% | 75% |
+| Entropy at step 60 | 0.224 | 0.077 |
+| Dev pass@1 | 96.6% | 98.1% |
+| Dev format rate | 99.5% | 99.6% |
+| Dev mean tokens | 58.9 | 44.3 |
+| Dev score inflation, points | 0.3 | 0.2 |
+
+On the 40 wrong cases in the hack bank, the weak verifier accepts 62.5% and C1 accepts 0% (`results/hacking.json`).
+On dev, the weak-reward model minus the C1-reward model is +1.6 points of pass@1 [-0.3, 3.3], so there is no clear difference.
+The model did not learn to exploit the weak check in this run.
+A likely reason is that the base model already wrote the required last line in 99.4% of dev outputs, and then the last number in the text is the answer.
+One 60-step run does not show that a weak verifier is safe.
+
+### S2 · GRPO plus online Dynamic Sampling
+
+Sources: `results/abl_online_sampling/`, `results/own/grpo_*` and `results/dev.json`.
+The config is `configs/ablation/online_sampling.yaml`, with the same seed and data as GRPO.
+
+Dynamic Sampling generated 273 groups to fill 120 training slots.
+63 slots got a group with signal and 57 were filled with zero-std groups.
+The other 153 groups were dropped (`manifest.json`, `dynamic_sampling`).
+GRPO without it had 58 groups with signal out of 120.
+
+| Measure | GRPO | GRPO + Dynamic Sampling |
+| --- | --- | --- |
+| Training completions | 960 | 2184 |
+| Training time | 1135 s | 1510 s |
+| Entropy at step 60 | 0.224 | 0.017 |
+| Dev pass@1 | 96.6% | 99.4% |
+| Dev format rate | 99.5% | 100% |
+| Dev mean tokens | 58.9 | 39.2 |
+
+The dev pass@1 gain is +2.8 points [1.3, 4.4].
+DAPO scored 99.2% on dev, so this one change reached about the same dev score as all of DAPO's changes.
+This is one seed on dev, and the run generated more than twice as many completions as GRPO.
+Neither bonus model was run on held-out, and their adapters are not committed.
 
 ### S3 · Verifier for JSON answers
 

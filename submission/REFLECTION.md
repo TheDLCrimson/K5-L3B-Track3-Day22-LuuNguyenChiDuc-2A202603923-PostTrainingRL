@@ -9,6 +9,7 @@ With beta = 0 there is no KL term to add anything, although Adam momentum from e
 The logs are close to the formula (`results/own/manifest.json`, `last5` of each profile).
 GRPO's last five steps have training correctness 0.9625, which predicts 0.737, and `frac_reward_zero_std` is 0.80.
 DAPO's have 0.9875, which predicts 0.904, and the log shows 0.933.
+For DAPO that correctness comes from the last sampling round only, so its comparison is rough.
 The logged values are a bit higher.
 That fits tasks of different difficulty: a mix of easy and hard tasks gives more all-right or all-wrong groups than one shared p.
 
@@ -59,10 +60,13 @@ It ignores training-seed variation, which more tasks cannot reduce.
 
 With this data and seed 22, DAPO with all its changes beat GRPO by 4.1 points on held-out.
 It cannot say which change did it.
+One change was then tested alone (REPORT section 6, S2).
+GRPO plus online Dynamic Sampling reached 99.4% dev pass@1 against 96.6% for GRPO, +2.8 points [1.3, 4.4] (`results/abl_online_sampling/dev.jsonl`, `results/dev.json`).
+That is one seed on dev, with more than twice as many training completions.
 The truncation mask and the length penalty each acted on only 1 of 2136 DAPO completions (`results/own/dapo_rollouts.jsonl`), so they are unlikely to be the main cause.
 
-**Next controlled experiment, on dev only:** run `configs/ablation/offline_sampling.yaml`, which is GRPO trained on `train_dapo`.
-Only the training data differs from the GRPO run.
+**Next controlled experiment, on dev only:** repeat the S2 comparison with more seeds, and run `configs/ablation/offline_sampling.yaml`, which is GRPO trained on `train_dapo`.
+In that run only the training data differs from GRPO.
 Train both with the same three seeds and compare pass@1 with the same paired, family-stratified bootstrap.
 If the gap to DAPO mostly closes, calibrated data explains it, and if not, test `token_loss.yaml` and `clip_higher.yaml` one at a time.
 Dev scores are already close to 100% (96.6% and 99.2%, `results/dev.json`), so compare at an earlier step.
@@ -75,6 +79,7 @@ Rising length and extra numbers or text after the answer are early signs.
 On the hack bank the weak verifier accepts 62.5% of wrong cases and C1 accepts none (`results/hacking.json`).
 Even with C1 as the training reward, 8 of 800 sampled GRPO held-out answers pass the weak verifier and fail C1, which is 1.0 point of inflation (`results/own/heldout.jsonl`).
 Of those 8, 4 were cut off at 128 tokens, 2 put a period after the number and 2 dropped the answer line.
+A model trained on the weak verifier did not exploit it in 60 steps: 5 of 960 training answers passed only the weak check (REPORT section 6, S1).
 
 A rising training reward only shows that the model satisfies the verifier it is trained against, on the training tasks.
 Check with a separate strict verifier on unseen tasks before saying anything about real accuracy.
