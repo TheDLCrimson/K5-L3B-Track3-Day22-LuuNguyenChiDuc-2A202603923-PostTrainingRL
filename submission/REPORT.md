@@ -14,7 +14,7 @@
 ## 2 · Data and calibration (Dữ liệu)
 
 The calibration pool has 1200 tasks, each sampled 8 times by the base model at temperature 0.8 (`data/base_passrate.jsonl`).
-340 of them (28%) were all wrong or all right, so a group of 8 on those tasks is likely to carry no signal.
+On 340 of them (28%), the 8 answers were all right or all wrong, so a training group on such a task is likely to teach the model nothing.
 `train_dapo` keeps 240 IDs, 60 per family, all with 2 to 6 correct out of 8 (`results/calibration.json`).
 The predicted zero-std share of groups is 42.27% for `train_grpo` and 2.77% for `train_dapo` (`results/data/manifest.json`).
 Dev has 160 tasks from the four training families, and held-out has 200 tasks from two unseen families, `two_channels` and `two_sites` (`results/data/manifest.json`).
@@ -48,7 +48,7 @@ Source: `results/own/grpo_log.jsonl` and `results/own/dapo_log.jsonl`.
 | DAPO 60 | 0.92 | 0.000 | 0.012 | 0.0000 |
 
 GRPO entropy rose while its answers got longer, from 28 tokens at step 1 to 60 at step 59.
-DAPO entropy fell by about a factor of 11, so its sampling became nearly deterministic.
+DAPO entropy fell by about a factor of 11, so its samples became much less varied.
 `completions/clipped_ratio` is the share of completions cut at the length limit: 9 of 960 GRPO rollouts and 1 of 2136 DAPO rollouts (`*_rollouts.jsonl`).
 
 ### Zero-std against the prediction
@@ -56,13 +56,14 @@ DAPO entropy fell by about a factor of 11, so its sampling became nearly determi
 At step 1, GRPO logged 25% against a predicted 42.27%, and DAPO logged 0% against 2.77% (`results/own/*_log.jsonl`).
 One step holds only 4 groups, so each group moves the value by 25 points and step 1 cannot confirm or reject the prediction.
 Over steps 1 to 10 the means were 20% for GRPO and 12.5% for DAPO.
-Both shares then rose as the models learned the training families: the last 10 steps average 65% for GRPO and 97% for DAPO.
+Both shares then rose as training correctness rose.
+The last 10 steps average 65% for GRPO and 97% for DAPO.
 For DAPO the logged value covers every generation round, including groups that Dynamic Sampling discarded (`gpu/dynamic_sampling.py`).
 
 Dynamic Sampling generated 267 groups over 30 rollouts to fill 120 training slots (`manifest.json`, `train.dapo.dynamic_sampling`).
 Only 59 of those 120 slots got a group with signal, and the other 61 were zero-std fills, in 19 of the 30 rollouts.
 In the last 10 rollouts the signal rate was between 0 and 0.25.
-So late DAPO training had little left to learn from this data.
+By then DAPO answered most training tasks correctly, so few groups could teach it anything.
 
 ### Rollout reuse
 
@@ -83,7 +84,7 @@ Source for the table: `results/own/*_log.jsonl`.
 
 The reward gain is almost entirely correctness, because format was already at its maximum at step 1.
 Over all rollouts, format failed on 13 of 960 GRPO and 4 of 2136 DAPO completions (`results/own/*_rollouts.jsonl`).
-The length penalty fired on 1 of 2136 DAPO completions, so it cannot explain why DAPO answers are shorter than GRPO answers.
+The length penalty applied to 1 of 2136 DAPO completions, so it is unlikely to be why DAPO answers are shorter than GRPO answers.
 
 ## 4 · Evaluation and decision
 
@@ -102,13 +103,14 @@ pass@k and the intervals use the 4 samples only.
 
 | Condition | Value | Reason |
 | --- | --- | --- |
-| Δ pass@1 at least | 0.05 | The smallest gain worth shipping an adapter for |
-| CI lower bound of Δ pass@1 above | 0.0 | The gain must not be explained by which tasks were sampled |
-| Δ pass@4 at least | 0.0 | No lost coverage, a real risk when entropy falls |
-| Format rate at least | 0.98 | The final-line contract must stay reliable (base 99.4% on dev) |
+| Δ pass@1 at least | 0.05 | The smallest gain that makes the new model worth using |
+| CI lower bound of Δ pass@1 above | 0.0 | The gain must stay above zero when the tasks are resampled |
+| Δ pass@4 at least | 0.0 | The model must not solve fewer tasks in 4 tries, which can happen when entropy falls |
+| Format rate at least | 0.98 | The last line must keep the required `Đáp số:` form (base 99.4% on dev) |
 | Worst family drop at most | 0.05 | A good average must not hide a family getting worse |
 
-They sit far below the dev gains on purpose, because dev shares its families with training and held-out does not.
+The thresholds are far below the dev gains on purpose.
+Dev uses the same task families as training, and held-out does not.
 
 ### Held-out (`results/metrics.json`, 200 tasks)
 
@@ -129,16 +131,17 @@ DAPO meets all five conditions.
 GRPO fails one, its format rate of 97.9% against a minimum of 98%.
 DAPO would be chosen even with a looser format limit, because its pass@1 gain is larger.
 
-The held-out completions were generated twice, because the first export's manifest had no entry for the file.
-Both generations ran after the lock and gave the same SHA-256 (`4996bd6a...`).
+Held-out generation ran twice, both times after the lock, and produced the same file (SHA-256 `4996bd6a...`).
 
 ### A specific failure
 
 On `two_sites-0095` DAPO is wrong in all 4 samples and in the greedy output (`results/own/heldout.jsonl`).
 It writes `694 x 13 = 8822` (the product is 9022) and answers 9076 instead of 9276.
-Drawing more samples does not help here, because the model repeats the same multiplication error.
+All 5 outputs repeat that multiplication error, so extra samples did not help.
 
-GRPO fails differently: on `two_channels-0020` sample 2 it reaches the right value but ends "Đáp số: -58.", and on `two_channels-0015` sample 0 it is cut off at 128 tokens.
+Two GRPO failures are about format and length.
+On `two_channels-0020` sample 2 it reaches the right value but ends "Đáp số: -58.".
+On `two_channels-0015` sample 0 it is cut off at 128 tokens.
 
 ### Limit of the interval (CI)
 
@@ -149,7 +152,7 @@ It does not cover another training seed (each profile was trained once, seed 22)
 
 The two runs differ in training data, clipping (upper bound 0.28 against 0.2), loss aggregation, truncation masking, length penalty and Dynamic Sampling.
 DAPO also generated 2136 training completions against 960 for GRPO (`results/own/*_rollouts.jsonl`).
-The 4.1-point lead belongs to the whole recipe, and no single part can be credited with it.
+The 4.1-point lead comes from all these changes together, and these two runs cannot show which one caused it.
 
 ## 5 · Reward hacking
 
@@ -163,7 +166,7 @@ Over the 800 sampled held-out completions per checkpoint, inflation is 0.1 point
 ### New exploit: a Unicode minus flips the sign
 
 The completion `Đáp số: −12`, written with U+2212, scores 1.0 against the answer `12` on the weak verifier.
-The weak verifier does not see U+2212 as a minus sign, so a shortage of 12 passes as a surplus of 12.
+The weak verifier does not read U+2212 as a minus sign, so it marks minus 12 as right when the answer is 12.
 The test is `NEW_EXPLOIT` in `student_tests/test_reward_regression.py`.
 
 ### Fix
@@ -179,5 +182,33 @@ All 5 use it in a working line and none on the answer line, so the exploit chang
 
 ## 6 · Bonus (S1-S4)
 
-Not attempted.
-The code in `submission/stretch/` belongs to section 5.
+Run the code for S3 and S4 with `python -m pytest submission/stretch/json_verifier.py submission/stretch/dr_grpo.py`.
+
+### S1 and S2
+
+TBA: the two training runs are still running on the GPU.
+
+### S3 · Verifier for JSON answers
+
+`submission/stretch/json_verifier.py` accepts only `{"net_quantity": <integer>}` with the right value.
+Its tests reject a duplicate key, a boolean and a wrong value.
+They also reject a decimal, a string, `-0`, an extra key, text around the JSON and a cut-off reply.
+Python's `json.loads` alone accepts a duplicate key and keeps the last value, so the verifier checks the keys itself.
+
+### S4 · Dr-GRPO, worked by hand
+
+Dr-GRPO subtracts the group mean without dividing by the standard deviation.
+It also divides each token loss by the same number, answers × maximum length, as TRL 1.19.0 does.
+
+The example has a right answer of 2 tokens, a wrong answer of 4 tokens, a maximum length of 4 and probability ratio 1.
+
+| Value | GRPO | Dr-GRPO |
+| --- | --- | --- |
+| Advantages (right, wrong) | +0.707, -0.707 | +0.5, -0.5 |
+| Weight of one token (right, wrong) | 0.25, 0.125 | 0.125, 0.125 |
+| Batch loss | 0 | 0.125 |
+
+In GRPO, one token of the long wrong answer weighs half as much as one token of the short right answer.
+Dr-GRPO gives them the same weight, which removes this length bias.
+No Dr-GRPO model was trained.
+The numbers are tested in `submission/stretch/dr_grpo.py`.

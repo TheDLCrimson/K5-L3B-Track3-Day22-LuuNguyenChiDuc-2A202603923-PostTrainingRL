@@ -1,7 +1,4 @@
-"""Illustrative patch for NEW_EXPLOIT, kept out of rlvr/ because verifiers.py is hash-locked.
-
-Run: python -m pytest submission/stretch/unicode_minus_patch.py
-"""
+"""Fix for NEW_EXPLOIT, kept outside rlvr/ because the protocol locks verifiers.py."""
 
 from rlvr.evidence import read_jsonl
 from rlvr.verifiers import verify_final_line, weak_verifier
