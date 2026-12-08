@@ -4,7 +4,7 @@ import math
 from statistics import fmean, stdev
 
 
-def _is_finite(value) -> bool:
+def is_finite(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
@@ -28,9 +28,9 @@ def group_advantages(rewards: list[float], G: int, scale: str = "group",
     mọi nhóm. Ngưỡng 1e-8 chỉ dùng để đếm, không thay mẫu số std + eps.
     Ví dụ [1, 0, 0, 1] với G=4 cho ±0.865875430 và tỷ lệ zero-std 0.0.
     """
-    if (not isinstance(rewards, list) or not all(map(_is_finite, rewards)) or type(G) is not int
+    if (not isinstance(rewards, list) or not all(map(is_finite, rewards)) or type(G) is not int
             or G < 1 or len(rewards) % G or scale not in ("group", "batch", "none")
-            or not _is_finite(eps) or eps < 0):
+            or not is_finite(eps) or eps < 0):
         raise ValueError("rewards, G, scale hoặc eps ngoài miền")
     if not rewards:
         return [], 0.0
@@ -59,7 +59,7 @@ def clipped_token_loss(ratio: float, adv: float, eps_low: float = 0.2,
     """
     if eps_high is None:
         eps_high = eps_low
-    if (not all(map(_is_finite, (ratio, adv, eps_low, eps_high)))
+    if (not all(map(is_finite, (ratio, adv, eps_low, eps_high)))
             or min(ratio, eps_low, eps_high) < 0):
         raise ValueError("ratio, adv hoặc epsilon ngoài miền")
     clipped = min(max(ratio, 1 - eps_low), 1 + eps_high)
@@ -84,7 +84,7 @@ def aggregate_loss(per_token: list[list[float]], mask: list[list[int]], loss_typ
     kept = []
     for losses, flags in zip(per_token, mask):
         if (not isinstance(losses, list) or not isinstance(flags, list) or len(losses) != len(flags)
-                or not all(map(_is_finite, losses))
+                or not all(map(is_finite, losses))
                 or not all(type(flag) is int and flag in (0, 1) for flag in flags)):
             raise ValueError("Hàng token loss hoặc mask không hợp lệ")
         kept.append([loss for loss, flag in zip(losses, flags) if flag])
