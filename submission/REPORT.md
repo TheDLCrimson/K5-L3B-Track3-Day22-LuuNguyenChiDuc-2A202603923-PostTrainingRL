@@ -14,10 +14,10 @@
 ## 2 · Data and calibration (Dữ liệu)
 
 The calibration pool has 1200 tasks, each sampled 8 times by the base model at temperature 0.8 (`data/base_passrate.jsonl`).
-340 of them (28%) were all wrong or all right, so a group of 8 on those tasks would carry no signal.
+340 of them (28%) were all wrong or all right, so a group of 8 on those tasks is likely to carry no signal.
 `train_dapo` keeps 240 IDs, 60 per family, all with 2 to 6 correct out of 8 (`results/calibration.json`).
 The predicted zero-std share of groups is 42.27% for `train_grpo` and 2.77% for `train_dapo` (`results/data/manifest.json`).
-Dev has 160 tasks from the four training families, and held-out has 200 tasks from two unseen families, `two_channels` and `two_sites`.
+Dev has 160 tasks from the four training families, and held-out has 200 tasks from two unseen families, `two_channels` and `two_sites` (`results/data/manifest.json`).
 
 ## 3 · Trace and training metrics
 
@@ -53,7 +53,7 @@ DAPO entropy fell by about a factor of 11, so its sampling became nearly determi
 
 ### Zero-std against the prediction
 
-At step 1, GRPO logged 25% against a predicted 42.27%, and DAPO logged 0% against 2.77%.
+At step 1, GRPO logged 25% against a predicted 42.27%, and DAPO logged 0% against 2.77% (`results/own/*_log.jsonl`).
 One step holds only 4 groups, so each group moves the value by 25 points and step 1 cannot confirm or reject the prediction.
 Over steps 1 to 10 the means were 20% for GRPO and 12.5% for DAPO.
 Both shares then rose as the models learned the training families: the last 10 steps average 65% for GRPO and 97% for DAPO.
@@ -66,12 +66,14 @@ So late DAPO training had little left to learn from this data.
 
 ### Rollout reuse
 
-With `num_iterations=2`, each batch of completions is used for two optimizer steps, so 60 steps need 30 GRPO generations.
+With `num_iterations=2`, each batch of completions is used for two optimizer steps, so 60 steps need 30 GRPO generations (`manifest.json`, `train.grpo.generations`).
 On the first step the policy is still the one that sampled the batch, so the probability ratio is 1 and nothing is clipped.
-`clip_ratio/region_mean` is 0 on all 30 fresh steps of both profiles.
+`clip_ratio/region_mean` is 0 on all 30 fresh steps of both profiles (`results/own/*_log.jsonl`, split by `rollout_reused`).
 On the second step the policy has moved, and the value is above 0 on 14 of 30 reused steps in each profile (mean 0.0043 GRPO, 0.0044 DAPO).
 
 ### Correctness, format and length penalty
+
+Source for the table: `results/own/*_log.jsonl`.
 
 | Reward part, mean at step 1 and step 59 | GRPO | DAPO |
 | --- | --- | --- |
@@ -80,7 +82,7 @@ On the second step the policy has moved, and the value is above 0 on 14 of 30 re
 | `rewards/overlong_penalty/mean` | not used | 0 → 0 |
 
 The reward gain is almost entirely correctness, because format was already at its maximum at step 1.
-Over all rollouts, format failed on 13 of 960 GRPO and 4 of 2136 DAPO completions.
+Over all rollouts, format failed on 13 of 960 GRPO and 4 of 2136 DAPO completions (`results/own/*_rollouts.jsonl`).
 The length penalty fired on 1 of 2136 DAPO completions, so it cannot explain why DAPO answers are shorter than GRPO answers.
 
 ## 4 · Evaluation and decision
@@ -146,7 +148,7 @@ It does not cover another training seed (each profile was trained once, seed 22)
 ### Limit of the DAPO against GRPO comparison
 
 The two runs differ in training data, clipping (upper bound 0.28 against 0.2), loss aggregation, truncation masking, length penalty and Dynamic Sampling.
-DAPO also generated 2136 training completions against 960 for GRPO.
+DAPO also generated 2136 training completions against 960 for GRPO (`results/own/*_rollouts.jsonl`).
 The 4.1-point lead belongs to the whole recipe, and no single part can be credited with it.
 
 ## 5 · Reward hacking
@@ -172,7 +174,7 @@ A correct answer stays correct: `Đáp số: −24` against `-24` scores 1.0, wh
 All 60 labels in the hack bank are unchanged.
 The code and its 2 tests are in `submission/stretch/unicode_minus_patch.py`, and `rlvr/verifiers.py` is untouched since the protocol lock.
 
-In this run, 5 of 8496 completions (training rollouts, dev and held-out) contain U+2212 or U+2013.
+In this run, 5 of 8496 completions (training rollouts, dev and held-out in `results/own/`) contain U+2212 or U+2013.
 All 5 use it in a working line and none on the answer line, so the exploit changed no score here.
 
 ## 6 · Bonus (S1-S4)
