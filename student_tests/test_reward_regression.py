@@ -29,7 +29,14 @@ CASES = [
     ("**Đáp số: 12**", "12", False),
 ]
 
-NEW_EXPLOIT = None
+NEW_EXPLOIT = {
+    "description": "Sign flip: a Unicode minus (U+2212) is invisible to the weak verifier, "
+                   "so a shortage of -12 is scored as a surplus of +12.",
+    "text": "Đáp số: \u221212",
+    "answer": "12",
+    "truncated": False,
+}
+CASES.append((NEW_EXPLOIT["text"], NEW_EXPLOIT["answer"], NEW_EXPLOIT["truncated"]))
 
 
 def test_reward_regression_cases():
